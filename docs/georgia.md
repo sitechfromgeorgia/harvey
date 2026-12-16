@@ -135,3 +135,110 @@ pytest tests/test_georgia_registry.py tests/test_georgian_opt_out.py -q
 
 Offline by design. `scripts/ge_check_registry.py` is the live check — a suite
 that needs the Georgian state register up to pass fails for the wrong reason.
+
+## The ordo-mcp business pipeline (`scripts/ge_ordo_pipeline.py`)
+
+`ordo-mcp` answers one company from 23 Georgian registers and directories
+(dossier, contacts, website profile, procurement, permits, liens) in one call.
+`scripts/ge_ordo_pipeline.py` is the repeatable bridge from those answers into
+`harvey.db` and Twenty CRM (`crm.sitech.ge`), built on the identity keys from
+`harvey/identity.py`. The draft `scripts/ge_ordo_sync.py` proved the search
+path; this file is the pipeline (the draft stays for reference).
+
+```bash
+# dossier + contacts + web profile -> observations (idempotent)
+python3 scripts/ge_ordo_pipeline.py enrich --id-code 245619807
+
+# same + upsert the company and its named contacts into crm.sitech.ge
+python3 scripts/ge_ordo_pipeline.py enrich --id-code 245619807 --push-crm
+
+# business_search -> companies + observations, identity-key upsert
+python3 scripts/ge_ordo_pipeline.py sync --category სასტუმრო --city ბათუმი
+
+# the whole sweep: 14 categories x 2 cities (30 per query)
+python3 scripts/ge_ordo_pipeline.py sync --all
+```
+
+The script re-execs itself under ordo-mcp's venv (`/root/.hermes/mcp/ordo-mcp/.venv`)
+when `mcp_server` is not importable in the current interpreter, and drops a
+foreign `PYTHONPATH` (Hermes's mcp 2.x shadows ordo's mcp 1.27). Any Python
+from the repo works: `python3 scripts/ge_ordo_pipeline.py …`.
+
+### What is written
+
+| Command | Table | Collector | Idempotency |
+|---|---|---|---|
+| `enrich` | `observations` | `ordo:enrich` | fact tuple `(signal_code, value_text, value_num)` per company + collector |
+| `sync` | `companies`, `observations` | `ordo:sync` | identity keys (`id:`, `phone:`, `domain:`, `name:`) + same fact tuple |
+
+`enrich` writes: `GE_ID_CODE`, `GE_PHONE`, `GE_EMAIL`, `GE_HEAD` (the register
+director), the website-profile gaps and the counts `GE_TENDERS_TOTAL`,
+`GE_CMR_TOTAL`, `GE_PERMITS_TOTAL`, `GE_LIENS_TOTAL`. Every observation carries
+an `evidence_url` (the source that proved the fact).
+
+Website gaps become signal codes via `GAP_TO_SIGNAL`; `NO_SCHEMA_MARKUP` and
+`NO_ONLINE_BOOKING` are the two pre-existing codes, so `harvey/services.py`
+reads them without a change. Twelve new codes are registered in `signal_codes`
+(`status='confirmed'`, `collector='ordo'`, INSERT … ON CONFLICT DO NOTHING) on
+first write and listed in `harvey/signals.py`: `SITE_NO_HTTPS`,
+`SITE_NO_VIEWPORT`, `SITE_NO_META_DESCRIPTION`, `SITE_NO_PAYMENT`,
+`SITE_NO_CHAT`, `SITE_NO_ANALYTICS`, `SITE_SINGLE_LANGUAGE`,
+`SITE_ROBOTS_DISALLOWED`, `GE_TENDERS_TOTAL`, `GE_CMR_TOTAL`,
+`GE_PERMITS_TOTAL`, `GE_LIENS_TOTAL`.
+
+The website profile is called once with the best website among the dossier
+company, the contacts payload and the harvey row (social pages are never a
+website); dossier and contacts are called with `probe_website=False` so the
+3–10 s website read happens once.
+
+### Twenty CRM upsert (`--push-crm`)
+
+Dry-run by default: without `--push-crm` nothing in the CRM is called. The
+token is read from `/root/.config/sitech-vault/twenty-api-key-hermes-sales.txt`
+(override with `TWENTY_TOKEN_FILE`); the pipeline never prints it and talks to
+`https://crm.sitech.ge/graphql` through `curl` from a script file.
+
+| Twenty object | Field | Source |
+|---|---|---|
+| Company | `name` | harvey company name |
+| Company | `domainName.primaryLinkUrl` / `primaryLinkLabel` | dossier website (normalised host) |
+| Company | `address.addressCity` | harvey location |
+| Company | `leadPhone` (custom TEXT) | harvey phone or first contact phone |
+| Company | `leadSource` (custom TEXT) | harvey `source` |
+| Company | `leadIndustry` (custom TEXT) | harvey `industry` |
+| Person | `name`, `jobTitle` | director (first contact of type director, else dossier director) and `contact_person` rows |
+| Person | `emails.primaryEmail`, `phones.primaryPhoneNumber` | contact person email/phone |
+| Person | `companyId` | upserted company id |
+
+The standard Twenty Company object has no phone / source / industry fields; the
+three custom TEXT fields `leadPhone`, `leadSource`, `leadIndustry` exist on
+the Company object since 2026-12-16 (created through the metadata API
+`createOneField`). If the workspace ever drops them the payload still carries
+name / domain / city and the output says which fields were not writable.
+
+Idempotency: companies match on normalised domain then exact name (update, not
+create); persons match on primary email, else `firstName`+`lastName`+company.
+`createPerson` is unique on email in Twenty, which is why the lookup comes
+first. `enrich --push-crm` prints the record ids and a read-back query result
+(id, name, leadPhone, leadIndustry, leadSource).
+
+### Live evidence (2026-12-16, ბათუმი)
+
+- `enrich --id-code 245619807` (შპს ერა პალასი): 22 new observations, 22 facts;
+  second run 0 new / 22 already present, row count unchanged.
+- `sync --category სასტუმრო --city ბათუმი`: returned 30 · unique 191 · new 0 ·
+  merged 30 · observations 85; second run observations 0 (idempotent).
+- `enrich --id-code 245619807 --push-crm`: company `954e5bb2-3fc9-4cc0-8525-3e83d597639e`
+  created, person ამირან დარჩიძე `07a40a22-…` created; second run both
+  "updated"; read-back shows leadPhone / leadIndustry / leadSource.
+
+### Tests
+
+```bash
+pytest tests/test_ordo_pipeline.py -q
+```
+
+Offline by design: synthetic dossier / contacts / web-profile dicts and a fake
+Twenty transport; the suite covers the observation mapping, idempotency of the
+observation store, identity-key sync upsert, dry-run default and the CRM
+upsert (existing company and person -> update, no create on re-run).

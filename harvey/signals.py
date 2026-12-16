@@ -545,6 +545,142 @@ SIGNAL_CATALOG: list[dict] = [
         "cost_note": "free (OSM listing tags)",
         "confidence_floor": 0.8,
     },
+    # ── ordo enrichment: the ordo business pipeline (scripts/ge_ordo_pipeline.py) ──
+    {
+        "code": "SITE_NO_HTTPS",
+        "label": "საიტი HTTPS-ის გარეშე",
+        "description": (
+            "Website profile (ordo-mcp): the site answers over plain HTTP, without TLS. "
+            "A one-line server fix and a browser-visible trust gap in Chrome."
+        ),
+        "category": "profile",
+        "value_type": "bool",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_web_profile)",
+        "confidence_floor": 0.9,
+    },
+    {
+        "code": "SITE_NO_VIEWPORT",
+        "label": "საიტი მობილურისთვის არ არის მორგებული",
+        "description": "Website profile (ordo-mcp): no mobile viewport meta tag — the page zooms out on a phone.",
+        "category": "profile",
+        "value_type": "bool",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_web_profile)",
+        "confidence_floor": 0.9,
+    },
+    {
+        "code": "SITE_NO_META_DESCRIPTION",
+        "label": "Meta description აკლია",
+        "description": "Website profile (ordo-mcp): no meta description on the home page.",
+        "category": "profile",
+        "value_type": "bool",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_web_profile)",
+        "confidence_floor": 0.9,
+    },
+    {
+        "code": "SITE_NO_PAYMENT",
+        "label": "ონლაინ გადახდა ვერ დავინახეთ",
+        "description": (
+            "Website profile (ordo-mcp): no online-payment marker on the pages read. "
+            "Not detected is not 'they don't have one' — only two pages are read, without JavaScript."
+        ),
+        "category": "profile",
+        "value_type": "bool",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_web_profile)",
+        "confidence_floor": 0.9,
+    },
+    {
+        "code": "SITE_NO_CHAT",
+        "label": "ჩატის ვიჯეტი ვერ დავინახეთ",
+        "description": "Website profile (ordo-mcp): no chat-widget marker on the pages read.",
+        "category": "profile",
+        "value_type": "bool",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_web_profile)",
+        "confidence_floor": 0.9,
+    },
+    {
+        "code": "SITE_NO_ANALYTICS",
+        "label": "ანალიტიკა ვერ დავინახეთ",
+        "description": "Website profile (ordo-mcp): no analytics marker on the pages read.",
+        "category": "profile",
+        "value_type": "bool",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_web_profile)",
+        "confidence_floor": 0.9,
+    },
+    {
+        "code": "SITE_SINGLE_LANGUAGE",
+        "label": "საიტი ერთ ენაზეა",
+        "description": "Website profile (ordo-mcp): the site carries one language only (ka / en / ru checked).",
+        "category": "profile",
+        "value_type": "bool",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_web_profile)",
+        "confidence_floor": 0.9,
+    },
+    {
+        "code": "SITE_ROBOTS_DISALLOWED",
+        "label": "robots.txt აკრძალულია",
+        "description": "Website profile (ordo-mcp): the site's robots.txt does not allow reading it; nothing was fetched.",
+        "category": "profile",
+        "value_type": "bool",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_web_profile)",
+        "confidence_floor": 0.9,
+    },
+    {
+        "code": "GE_TENDERS_TOTAL",
+        "label": "ტენდერების რაოდენობა",
+        "description": (
+            "Public tenders the company took part in as a supplier (e-procurement, by ID code). "
+            "Took part, not only won — a supplier already bids."
+        ),
+        "category": "profile",
+        "value_type": "num",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_dossier)",
+        "confidence_floor": 0.9,
+    },
+    {
+        "code": "GE_CMR_TOTAL",
+        "label": "გამარტივებული შესყიდვების რაოდენობა",
+        "description": "Simplified purchases (CMR) the company supplied (e-procurement, by ID code).",
+        "category": "profile",
+        "value_type": "num",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_dossier)",
+        "confidence_floor": 0.9,
+    },
+    {
+        "code": "GE_PERMITS_TOTAL",
+        "label": "ნებართვების რაოდენობა",
+        "description": (
+            "Construction permits tied to the company: companyinfo ID-confirmed rows plus tcsa "
+            "cases matched by object name (name_only — not proof, flagged in the dossier)."
+        ),
+        "category": "profile",
+        "value_type": "num",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_dossier)",
+        "confidence_floor": 0.9,
+    },
+    {
+        "code": "GE_LIENS_TOTAL",
+        "label": "ყადაღების/აკრძალვების რაოდენობა",
+        "description": (
+            "Current liens / prohibitions in the NAPR lien registry (by disclaimer: an empty "
+            "result is not proof that none ever existed)."
+        ),
+        "category": "profile",
+        "value_type": "num",
+        "collector": "ordo",
+        "cost_note": "free (ordo business_dossier)",
+        "confidence_floor": 0.9,
+    },
 ]
 
 
